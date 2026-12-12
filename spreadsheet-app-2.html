@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SheetApp – Full Spreadsheet</title>
+  <meta name="theme-color" content="#0f9d58" />
+  <meta name="description" content="Offline spreadsheet. Open CSV and JSON files with SheetApp." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%230f9d58'/%3E%3Ctext x='64' y='84' font-size='72' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'%3ES%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #ffffff; --text: #202124; --muted: #5f6368; --border: #c0c0c0;
+      --header-bg: #f8f9fa; --header-cell: #f1f3f4;
+      --selected: #1a73e8; --selected-bg: rgba(26,115,232,0.12);
+      --range-bg: rgba(26,115,232,0.08); --green: #0f9d58;
+      --title-h: 48px; --toolbar-h: 42px; --formula-h: 30px; --sheetbar-h: 36px;
+      --menu-hover: #f1f3f4; --input-bg: #fff;
+    }
+    [data-theme="dark"] {
+      --bg: #202124; --text: #e8eaed; --muted: #9aa0a6; --border: #5f6368;
+      --header-bg: #303134; --header-cell: #3c4043;
+      --selected: #8ab4f8; --selected-bg: rgba(138,180,248,0.2);
+      --range-bg: rgba(138,180,248,0.12); --green: #81c995;
+      --menu-hover: #3c4043; --input-bg: #303134;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Roboto", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px; color: var(--text); height: 100vh;
+      display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
+    }
+    #titlebar {
+      height: var(--title-h); background: var(--bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 12px; gap: 6px; flex-shrink: 0;
+    }
+    .logo {
+      width: 32px; height: 32px; background: var(--green); border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 18px; flex-shrink: 0;
+    }
+    #doc-title {
+      border: none; font-size: 16px; font-weight: 500; padding: 4px 10px;
+      border-radius: 4px; min-width: 180px; outline: none;
+      background: transparent; color: var(--text);
+    }
+    #doc-title:hover, #doc-title:focus { background: var(--menu-hover); }
+    .menu-btn {
+      background: none; border: none; padding: 6px 10px; border-radius: 4px;
+      cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    .menu-btn:hover { background: var(--menu-hover); }
+    .menu-btn.primary { color: var(--green); font-weight: 500; }
+    .menu-wrap { position: relative; }
+    .dropdown {
+      display: none; position: absolute; top: 100%; left: 0;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.2); min-width: 210px; z-index: 200; padding: 6px 0;
+    }
+    .menu-wrap.open .dropdown { display: block; }
+    .dropdown button {
+      display: block; width: 100%; text-align: left; padding: 8px 16px;
+      border: none; background: none; cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    .dropdown button:hover { background: var(--menu-hover); }
+    .dropdown .sep { height: 1px; background: var(--border); margin: 4px 0; }
+    .dropdown .hint { font-size: 11px; color: var(--muted); float: right; }
+    #toolbar {
+      height: var(--toolbar-h); background: var(--header-bg); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 8px; gap: 2px; flex-shrink: 0; flex-wrap: wrap;
+    }
+    .tool-btn {
+      background: none; border: 1px solid transparent; padding: 5px 8px; border-radius: 4px;
+      cursor: pointer; font-size: 13px; color: var(--text); min-width: 28px;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .tool-btn:hover { background: var(--menu-hover); }
+    .tool-btn.active { background: var(--selected-bg); border-color: var(--selected); }
+    .tool-btn.bold { font-weight: 700; }
+    .tool-btn.italic { font-style: italic; }
+    .tool-btn.underline { text-decoration: underline; }
+    .sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+    .color-btn { width: 22px; height: 22px; border-radius: 3px; border: 1px solid var(--border); cursor: pointer; }
+    select.tool-select {
+      border: 1px solid var(--border); border-radius: 4px; padding: 3px 4px;
+      font-size: 12px; background: var(--input-bg); color: var(--text); cursor: pointer;
+    }
+    #formulabar {
+      height: var(--formula-h); display: flex; align-items: center;
+      border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg);
+    }
+    #cell-ref {
+      width: 80px; text-align: center; font-weight: 500; border-right: 1px solid var(--border);
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      background: var(--header-cell); user-select: none; font-size: 12px;
+    }
+    #fx-label {
+      padding: 0 8px; color: var(--muted); font-weight: 500;
+      border-right: 1px solid var(--border); height: 100%; display: flex; align-items: center;
+    }
+    #formula-input {
+      flex: 1; border: none; outline: none; padding: 0 10px; font-size: 13px;
+      height: 100%; font-family: inherit; background: var(--bg); color: var(--text);
+    }
+    #grid-container { flex: 1; overflow: auto; position: relative; background: var(--bg); }
+    table.sheet { border-collapse: collapse; table-layout: fixed; }
+    .sheet th, .sheet td {
+      border: 1px solid var(--border); height: 24px; min-width: 90px; max-width: 90px;
+      padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: relative;
+    }
+    .sheet th {
+      background: var(--header-cell); font-weight: 500; text-align: center;
+      user-select: none; color: var(--muted); position: sticky; top: 0; z-index: 2;
+    }
+    .sheet th.row-header {
+      left: 0; z-index: 3; min-width: 42px; max-width: 42px; width: 42px;
+      background: var(--header-cell); position: sticky;
+    }
+    .sheet td { background: var(--bg); cursor: cell; color: var(--text); }
+    .sheet td.selected { outline: 2px solid var(--selected); outline-offset: -2px; background: var(--selected-bg); z-index: 1; }
+    .sheet td.in-range { background: var(--range-bg); }
+    .sheet td.editing { padding: 0; outline: 2px solid var(--selected); outline-offset: -2px; }
+    .sheet td input {
+      width: 100%; height: 100%; border: none; outline: none; padding: 0 4px;
+      font: inherit; background: var(--bg); color: var(--text);
+    }
+    .f-bold { font-weight: 700; } .f-italic { font-style: italic; } .f-underline { text-decoration: underline; }
+    .f-left { text-align: left; } .f-center { text-align: center; } .f-right { text-align: right; }
+    #sheetbar {
+      height: var(--sheetbar-h); background: var(--header-bg); border-top: 1px solid var(--border);
+      display: flex; align-items: center; padding: 0 8px; gap: 2px; flex-shrink: 0;
+    }
+    .sheet-tab {
+      padding: 5px 14px; border-radius: 4px 4px 0 0; background: var(--header-cell);
+      border: 1px solid var(--border); border-bottom: none; cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    .sheet-tab.active { background: var(--bg); font-weight: 500; }
+    .sheet-tab .close { margin-left: 6px; font-size: 14px; opacity: 0.5; }
+    .sheet-tab .close:hover { opacity: 1; color: #d93025; }
+    .add-sheet { background: none; border: none; font-size: 20px; cursor: pointer; padding: 0 10px; color: var(--muted); }
+    .add-sheet:hover { color: var(--text); }
+    #status { margin-left: auto; font-size: 12px; color: var(--muted); padding-right: 12px; display: flex; gap: 14px; }
+    #ctx-menu {
+      position: absolute; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.2); z-index: 300; display: none; min-width: 180px; padding: 4px 0;
+    }
+    #ctx-menu button {
+      display: block; width: 100%; text-align: left; padding: 8px 16px;
+      border: none; background: none; cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    #ctx-menu button:hover { background: var(--menu-hover); }
+    #ctx-menu .sep { height: 1px; background: var(--border); margin: 4px 0; }
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.45);
+      display: none; align-items: center; justify-content: center; z-index: 400;
+    }
+    .modal-overlay.show { display: flex; }
+    .modal {
+      background: var(--bg); border-radius: 12px; padding: 24px; min-width: 380px;
+      max-width: 90vw; box-shadow: 0 8px 32px rgba(0,0,0,.25); color: var(--text);
+    }
+    .modal h2 { margin-bottom: 12px; font-size: 18px; }
+    .modal p { margin-bottom: 12px; color: var(--muted); line-height: 1.5; }
+    .modal label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
+    .modal input[type=text] {
+      width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 14px; margin-bottom: 12px; background: var(--input-bg); color: var(--text);
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .modal-actions button {
+      padding: 8px 16px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--bg); cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    .modal-actions button.primary { background: var(--green); color: #fff; border-color: var(--green); }
+    #chart-panel {
+      display: none; position: absolute; right: 20px; top: 120px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.2);
+      padding: 12px; z-index: 150; width: 360px;
+    }
+    #chart-panel.show { display: block; }
+    #chart-panel h3 { font-size: 14px; margin-bottom: 8px; }
+    #chart-canvas { width: 100%; height: 200px; background: var(--header-cell); border-radius: 6px; }
+    #chart-panel .close-chart { float: right; background: none; border: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+    /* Drag & drop overlay */
+    #drop-overlay {
+      display: none; position: fixed; inset: 0; z-index: 500;
+      background: rgba(15, 157, 88, 0.18); border: 3px dashed var(--green);
+      align-items: center; justify-content: center; flex-direction: column;
+      pointer-events: none;
+    }
+    #drop-overlay.show { display: flex; }
+    #drop-overlay p { font-size: 22px; font-weight: 500; color: var(--green); background: var(--bg); padding: 16px 28px; border-radius: 12px; }
+    /* PWA install banner */
+    #install-banner {
+      display: none; position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%);
+      z-index: 450; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.2);
+      padding: 14px 18px; align-items: center; gap: 14px; max-width: 92vw; min-width: 300px;
+    }
+    #install-banner.show { display: flex; }
+    #install-banner .icon {
+      width: 40px; height: 40px; background: var(--green); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 20px; flex-shrink: 0;
+    }
+    #install-banner .text { flex: 1; min-width: 0; }
+    #install-banner .text strong { display: block; font-size: 14px; margin-bottom: 2px; }
+    #install-banner .text span { font-size: 12px; color: var(--muted); }
+    #install-banner .actions { display: flex; gap: 8px; flex-shrink: 0; }
+    #install-banner button {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); cursor: pointer; font-size: 13px; color: var(--text);
+    }
+    #install-banner button.primary {
+      background: var(--green); color: #fff; border-color: var(--green); font-weight: 500;
+    }
+    #install-banner button:hover { filter: brightness(0.97); }
+    #btn-install-menu { display: none; }
+  </style>
+</head>
+<body>
+  <header id="titlebar">
+    <div class="logo">S</div>
+    <input id="doc-title" value="Untitled spreadsheet" />
+    <div class="menu-wrap" id="file-menu">
+      <button class="menu-btn" onclick="toggleMenu('file-menu')">File</button>
+      <div class="dropdown">
+        <button onclick="newSheetDoc()">New <span class="hint">Ctrl+N</span></button>
+        <button onclick="openFilePicker()">Open file… <span class="hint">Ctrl+O</span></button>
+        <button onclick="saveNow()">Save <span class="hint">Ctrl+S</span></button>
+        <div class="sep"></div>
+        <button onclick="exportCSV()">Download as CSV</button>
+        <button onclick="exportJSON()">Download as JSON</button>
+        <button onclick="importFile()">Import file…</button>
+        <div class="sep"></div>
+        <button onclick="printSheet()">Print</button>
+        <div class="sep"></div>
+        <button onclick="clearAllData()">Clear all data</button>
+      </div>
+    </div>
+    <div class="menu-wrap" id="edit-menu">
+      <button class="menu-btn" onclick="toggleMenu('edit-menu')">Edit</button>
+      <div class="dropdown">
+        <button onclick="undo()">Undo <span class="hint">Ctrl+Z</span></button>
+        <button onclick="redo()">Redo <span class="hint">Ctrl+Y</span></button>
+        <div class="sep"></div>
+        <button onclick="copySelection()">Copy <span class="hint">Ctrl+C</span></button>
+        <button onclick="cutSelection()">Cut <span class="hint">Ctrl+X</span></button>
+        <button onclick="pasteSelection()">Paste <span class="hint">Ctrl+V</span></button>
+        <div class="sep"></div>
+        <button onclick="openFind()">Find & Replace <span class="hint">Ctrl+F</span></button>
+        <button onclick="clearSelected()">Clear contents</button>
+      </div>
+    </div>
+    <div class="menu-wrap" id="view-menu">
+      <button class="menu-btn" onclick="toggleMenu('view-menu')">View</button>
+      <div class="dropdown">
+        <button onclick="toggleTheme()">Toggle dark mode</button>
+        <button onclick="toggleGridlines()">Toggle gridlines</button>
+        <div class="sep"></div>
+        <button onclick="zoomIn()">Zoom in</button>
+        <button onclick="zoomOut()">Zoom out</button>
+        <button onclick="zoomReset()">Reset zoom</button>
+      </div>
+    </div>
+    <div class="menu-wrap" id="insert-menu">
+      <button class="menu-btn" onclick="toggleMenu('insert-menu')">Insert</button>
+      <div class="dropdown">
+        <button onclick="insertRow()">Insert row above</button>
+        <button onclick="insertCol()">Insert column left</button>
+        <div class="sep"></div>
+        <button onclick="addSheet()">New sheet</button>
+        <button onclick="createChart()">Chart from selection</button>
+      </div>
+    </div>
+    <div class="menu-wrap" id="format-menu">
+      <button class="menu-btn" onclick="toggleMenu('format-menu')">Format</button>
+      <div class="dropdown">
+        <button onclick="applyFmt('bold')">Bold</button>
+        <button onclick="applyFmt('italic')">Italic</button>
+        <button onclick="applyFmt('underline')">Underline</button>
+        <div class="sep"></div>
+        <button onclick="applyAlign('left')">Align left</button>
+        <button onclick="applyAlign('center')">Align center</button>
+        <button onclick="applyAlign('right')">Align right</button>
+        <div class="sep"></div>
+        <button onclick="applyNumFmt('number')">Number</button>
+        <button onclick="applyNumFmt('currency')">Currency ($)</button>
+        <button onclick="applyNumFmt('percent')">Percent (%)</button>
+        <button onclick="applyNumFmt(null)">General</button>
+        <div class="sep"></div>
+        <button onclick="clearFormat()">Clear formatting</button>
+      </div>
+    </div>
+    <button class="menu-btn" onclick="showHelp()">Help</button>
+    <button class="menu-btn primary" id="btn-install-menu" onclick="triggerInstall()">Install app</button>
+    <div style="margin-left:auto;font-size:12px;color:var(--muted);" id="save-indicator">All changes saved</div>
+  </header>
+
+  <div id="toolbar">
+    <button class="tool-btn" title="Undo" onclick="undo()">↺</button>
+    <button class="tool-btn" title="Redo" onclick="redo()">↻</button>
+    <div class="sep"></div>
+    <button class="tool-btn bold" title="Bold" onclick="applyFmt('bold')" id="btn-bold">B</button>
+    <button class="tool-btn italic" title="Italic" onclick="applyFmt('italic')" id="btn-italic">I</button>
+    <button class="tool-btn underline" title="Underline" onclick="applyFmt('underline')" id="btn-underline">U</button>
+    <div class="sep"></div>
+    <button class="tool-btn" title="Align left" onclick="applyAlign('left')">⬅</button>
+    <button class="tool-btn" title="Align center" onclick="applyAlign('center')">⬌</button>
+    <button class="tool-btn" title="Align right" onclick="applyAlign('right')">➡</button>
+    <div class="sep"></div>
+    <input type="color" class="color-btn" id="text-color" title="Text color" value="#202124" onchange="applyColor('color', this.value)" />
+    <input type="color" class="color-btn" id="fill-color" title="Fill color" value="#ffffff" onchange="applyColor('bg', this.value)" />
+    <div class="sep"></div>
+    <select class="tool-select" id="font-size" onchange="applyFontSize(this.value)" title="Font size">
+      <option value="10">10</option><option value="11">11</option>
+      <option value="12" selected>12</option><option value="13">13</option>
+      <option value="14">14</option><option value="16">16</option>
+      <option value="18">18</option><option value="20">20</option><option value="24">24</option>
+    </select>
+    <select class="tool-select" id="num-fmt" onchange="applyNumFmt(this.value || null)" title="Number format">
+      <option value="">General</option>
+      <option value="number">Number</option>
+      <option value="currency">Currency</option>
+      <option value="percent">Percent</option>
+    </select>
+    <div class="sep"></div>
+    <button class="tool-btn" title="Currency" onclick="applyNumFmt('currency')">$</button>
+    <button class="tool-btn" title="Percent" onclick="applyNumFmt('percent')">%</button>
+    <div class="sep"></div>
+    <button class="tool-btn" title="Clear" onclick="clearSelected()">⌫</button>
+    <button class="tool-btn" title="Find" onclick="openFind()">🔍</button>
+    <button class="tool-btn" title="Chart" onclick="createChart()">📊</button>
+    <button class="tool-btn" title="CSV" onclick="exportCSV()">⬇</button>
+    <button class="tool-btn" title="Dark mode" onclick="toggleTheme()">🌓</button>
+  </div>
+
+  <div id="formulabar">
+    <div id="cell-ref">A1</div>
+    <div id="fx-label">fx</div>
+    <input id="formula-input" placeholder="Enter value or formula starting with =" spellcheck="false" />
+  </div>
+
+  <div id="grid-container">
+    <table class="sheet" id="sheet"></table>
+  </div>
+
+  <div id="sheetbar">
+    <div id="sheet-tabs"></div>
+    <button class="add-sheet" title="Add sheet" onclick="addSheet()">+</button>
+    <div id="status">
+      <span id="stat-sum"></span>
+      <span id="stat-avg"></span>
+      <span id="stat-count"></span>
+      <span id="stat-pos">A1</span>
+    </div>
+  </div>
+
+  <div id="ctx-menu">
+    <button onclick="cutSelection()">Cut</button>
+    <button onclick="copySelection()">Copy</button>
+    <button onclick="pasteSelection()">Paste</button>
+    <div class="sep"></div>
+    <button onclick="clearSelected()">Clear contents</button>
+    <button onclick="clearFormat()">Clear formatting</button>
+    <div class="sep"></div>
+    <button onclick="insertRow()">Insert row</button>
+    <button onclick="insertCol()">Insert column</button>
+    <div class="sep"></div>
+    <button onclick="createChart()">Create chart</button>
+  </div>
+
+  <div id="chart-panel">
+    <button class="close-chart" onclick="closeChart()">×</button>
+    <h3 id="chart-title">Chart</h3>
+    <canvas id="chart-canvas" width="336" height="200"></canvas>
+  </div>
+
+  <div class="modal-overlay" id="help-modal">
+    <div class="modal">
+      <h2>SheetApp – Full Spreadsheet</h2>
+      <p>
+        <b>Navigation:</b> Arrow keys · Click · Tab · Enter<br>
+        <b>Edit:</b> Double-click or start typing<br>
+        <b>Ranges:</b> Click + drag or Shift + click<br><br>
+        <b>Formulas:</b> Start with <code>=</code><br>
+        SUM, AVERAGE, COUNT, COUNTA, MIN, MAX, PRODUCT,<br>
+        ROUND, ABS, SQRT, POWER, IF, CONCAT, LEN, UPPER, LOWER<br><br>
+        <b>Shortcuts:</b> Ctrl+Z/Y · Ctrl+C/X/V · Ctrl+B/I/U · Ctrl+F · Ctrl+S<br><br>
+        Auto-saves in browser. Export CSV/JSON for backup.
+      </p>
+      <div class="modal-actions"><button class="primary" onclick="closeHelp()">Got it</button></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="find-modal">
+    <div class="modal">
+      <h2>Find & Replace</h2>
+      <label>Find</label>
+      <input type="text" id="find-input" />
+      <label>Replace with</label>
+      <input type="text" id="replace-input" />
+      <div class="modal-actions">
+        <button onclick="closeFind()">Close</button>
+        <button onclick="findNext()">Find next</button>
+        <button class="primary" onclick="replaceAll()">Replace all</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="file-input" accept=".csv,.json,.txt,.tsv,text/csv,application/json,text/plain" style="display:none" onchange="handleImport(event)" />
+  <div id="drop-overlay"><p>Drop CSV or JSON file to open</p></div>
+
+  <div id="install-banner" role="dialog" aria-label="Install SheetApp">
+    <div class="icon">S</div>
+    <div class="text">
+      <strong>Install SheetApp</strong>
+      <span>Use as an app · Open CSV/JSON files · Works offline</span>
+    </div>
+    <div class="actions">
+      <button type="button" onclick="dismissInstall()">Not now</button>
+      <button type="button" class="primary" onclick="triggerInstall()">Install</button>
+    </div>
+  </div>
+
+  <script>
+  const ROWS = 200, COLS = 50, MAX_UNDO = 60;
+  let sheets = [], activeSheet = 0, selected = { r: 0, c: 0 }, rangeEnd = null;
+  let editing = false, clipboard = null, undoStack = [], redoStack = [];
+  let zoom = 1, showGridlines = true, findPos = { r: 0, c: 0 };
+
+  function colLetter(c) {
+    let s = ""; c++;
+    while (c > 0) { let rem = (c - 1) % 26; s = String.fromCharCode(65 + rem) + s; c = Math.floor((c - 1) / 26); }
+    return s;
+  }
+  function cellName(r, c) { return colLetter(c) + (r + 1); }
+  function parseCellRef(ref) {
+    const m = String(ref).toUpperCase().match(/^([A-Z]+)(\d+)$/);
+    if (!m) return null;
+    let col = 0;
+    for (let i = 0; i < m[1].length; i++) col = col * 26 + (m[1].charCodeAt(i) - 64);
+    col--; const row = parseInt(m[2], 10) - 1;
+    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return null;
+    return { r: row, c: col };
+  }
+  function currentData() { return sheets[activeSheet].data; }
+  function emptyCell() { return { value: "", formula: null, style: {}, numFmt: null }; }
+  function createSheet(name) {
+    return { name: name || ("Sheet" + (sheets.length + 1)),
+      data: Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => emptyCell())) };
+  }
+
+  function formatValue(val, numFmt) {
+    if (val === "" || val == null) return "";
+    if (typeof val === "string" && isNaN(parseFloat(val))) return val;
+    const n = parseFloat(val); if (isNaN(n)) return val;
+    if (!numFmt) return String(val);
+    if (numFmt === "number") return n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    if (numFmt === "currency") return n.toLocaleString(undefined, { style: "currency", currency: "USD" });
+    if (numFmt === "percent") return (n * 100).toFixed(2) + "%";
+    return String(val);
+  }
+
+  function getRawValue(r, c) {
+    const cell = currentData()[r]?.[c]; if (!cell) return "";
+    if (cell.formula) return evaluate(cell.formula, r, c);
+    return cell.value;
+  }
+  function getNumeric(r, c) {
+    const v = getRawValue(r, c); if (v === "" || v == null) return null;
+    const n = parseFloat(v); return isNaN(n) ? null : n;
+  }
+
+  function evaluate(formula, selfR, selfC, depth = 0) {
+    if (depth > 25) return "#CIRC!";
+    if (!formula || typeof formula !== "string" || !formula.startsWith("=")) return formula || "";
+    let expr = formula.slice(1).trim();
+    function rangeValues(startRef, endRef) {
+      const a = parseCellRef(startRef), b = parseCellRef(endRef);
+      if (!a || !b) return [];
+      const vals = [];
+      const r1 = Math.min(a.r, b.r), r2 = Math.max(a.r, b.r);
+      const c1 = Math.min(a.c, b.c), c2 = Math.max(a.c, b.c);
+      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+        if (r === selfR && c === selfC) continue;
+        const v = getRawValue(r, c); if (v !== "" && v != null) vals.push(v);
+      }
+      return vals;
+    }
+    const rangeFns = {
+      SUM: vs => vs.reduce((a, b) => a + (parseFloat(b) || 0), 0),
+      AVERAGE: vs => { const n = vs.map(x => parseFloat(x)).filter(x => !isNaN(x)); return n.length ? n.reduce((a,b)=>a+b,0)/n.length : 0; },
+      COUNT: vs => vs.filter(x => !isNaN(parseFloat(x))).length,
+      COUNTA: vs => vs.filter(x => x !== "" && x != null).length,
+      MIN: vs => { const n = vs.map(x => parseFloat(x)).filter(x => !isNaN(x)); return n.length ? Math.min(...n) : 0; },
+      MAX: vs => { const n = vs.map(x => parseFloat(x)).filter(x => !isNaN(x)); return n.length ? Math.max(...n) : 0; },
+      PRODUCT: vs => vs.reduce((a, b) => a * (parseFloat(b) || 1), 1),
+    };
+    for (const [fn, handler] of Object.entries(rangeFns)) {
+      const re = new RegExp(fn + "\\(([A-Z]+\\d+):([A-Z]+\\d+)\\)", "gi");
+      expr = expr.replace(re, (_, s, e) => handler(rangeValues(s, e)));
+    }
+    expr = expr.replace(/ROUND\(([^,]+),(\d+)\)/gi, (_, v, d) => { try { return Number(Function('"use strict";return(' + v + ')')()).toFixed(+d); } catch { return 0; } });
+    expr = expr.replace(/ABS\(([^)]+)\)/gi, (_, v) => { try { return Math.abs(Function('"use strict";return(' + v + ')')()); } catch { return 0; } });
+    expr = expr.replace(/SQRT\(([^)]+)\)/gi, (_, v) => { try { return Math.sqrt(Function('"use strict";return(' + v + ')')()); } catch { return 0; } });
+    expr = expr.replace(/POWER\(([^,]+),([^)]+)\)/gi, (_, b, e) => { try { return Math.pow(Function('"use strict";return(' + b + ')')(), Function('"use strict";return(' + e + ')')()); } catch { return 0; } });
+    expr = expr.replace(/LEN\(([^)]+)\)/gi, (_, v) => String(v).replace(/^["']|["']$/g, "").length);
+    expr = expr.replace(/UPPER\(([^)]+)\)/gi, (_, v) => String(v).replace(/^["']|["']$/g, "").toUpperCase());
+    expr = expr.replace(/LOWER\(([^)]+)\)/gi, (_, v) => String(v).replace(/^["']|["']$/g, "").toLowerCase());
+    expr = expr.replace(/CONCAT\(([^)]+)\)/gi, (_, args) => args.split(",").map(a => String(a).replace(/^["']|["']$/g, "").trim()).join(""));
+    expr = expr.replace(/IF\(([^,]+),([^,]+),([^)]+)\)/gi, (_, cond, t, f) => { try { return Function('"use strict";return(' + cond + ')')() ? t.trim() : f.trim(); } catch { return f.trim(); } });
+    expr = expr.replace(/([A-Z]+\d+)/gi, (ref) => {
+      const p = parseCellRef(ref); if (!p) return "0";
+      if (p.r === selfR && p.c === selfC) return "0";
+      const v = getRawValue(p.r, p.c); if (v === "" || v == null) return 0;
+      const n = parseFloat(v); return isNaN(n) ? JSON.stringify(String(v)) : n;
+    });
+    try {
+      const result = Function('"use strict"; return (' + expr + ')')();
+      if (typeof result === "number") {
+        if (!isFinite(result)) return "#NUM!";
+        if (Math.abs(result) < 1e-12) return 0;
+        return Math.round(result * 1e10) / 1e10;
+      }
+      return result;
+    } catch { return "#ERROR!"; }
+  }
+
+  function pushUndo() {
+    undoStack.push(JSON.stringify(sheets[activeSheet].data));
+    if (undoStack.length > MAX_UNDO) undoStack.shift();
+    redoStack = [];
+  }
+  function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(JSON.stringify(sheets[activeSheet].data));
+    sheets[activeSheet].data = JSON.parse(undoStack.pop());
+    refreshAll(); markDirty();
+  }
+  function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(JSON.stringify(sheets[activeSheet].data));
+    sheets[activeSheet].data = JSON.parse(redoStack.pop());
+    refreshAll(); markDirty();
+  }
+
+  function buildGrid() {
+    const table = document.getElementById("sheet");
+    table.innerHTML = "";
+    table.style.transform = `scale(${zoom})`;
+    table.style.transformOrigin = "0 0";
+    const hr = document.createElement("tr");
+    const corner = document.createElement("th"); corner.className = "row-header"; hr.appendChild(corner);
+    for (let c = 0; c < COLS; c++) { const th = document.createElement("th"); th.textContent = colLetter(c); hr.appendChild(th); }
+    table.appendChild(hr);
+    for (let r = 0; r < ROWS; r++) {
+      const tr = document.createElement("tr");
+      const rh = document.createElement("th"); rh.className = "row-header"; rh.textContent = r + 1; tr.appendChild(rh);
+      for (let c = 0; c < COLS; c++) {
+        const td = document.createElement("td"); td.dataset.r = r; td.dataset.c = c;
+        applyCellToDom(td, r, c);
+        td.addEventListener("mousedown", e => {
+          if (e.button !== 0) return;
+          if (e.shiftKey) { rangeEnd = { r, c }; highlightRange(); }
+          else selectCell(r, c);
+        });
+        td.addEventListener("mouseover", e => {
+          if (e.buttons === 1 && !editing) { rangeEnd = { r, c }; highlightRange(); updateStatusBar(); }
+        });
+        td.addEventListener("dblclick", () => startEdit(r, c));
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    }
+  }
+
+  function applyCellToDom(td, r, c) {
+    const cell = currentData()[r][c];
+    let raw = cell.formula ? evaluate(cell.formula, r, c) : cell.value;
+    td.textContent = formatValue(raw, cell.numFmt);
+    td.className = "";
+    const st = cell.style || {};
+    if (st.bold) td.classList.add("f-bold");
+    if (st.italic) td.classList.add("f-italic");
+    if (st.underline) td.classList.add("f-underline");
+    if (st.align) td.classList.add("f-" + st.align);
+    td.style.color = st.color || "";
+    td.style.backgroundColor = st.bg || "";
+    td.style.fontSize = st.fontSize ? st.fontSize + "px" : "";
+    if (selected.r === r && selected.c === c) td.classList.add("selected");
+  }
+
+  function refreshAll() {
+    document.querySelectorAll("#sheet td").forEach(td => applyCellToDom(td, +td.dataset.r, +td.dataset.c));
+    highlightRange(); updateFormulaBar(); updateStatusBar(); updateFmtButtons();
+  }
+
+  function highlightRange() {
+    document.querySelectorAll("#sheet td.in-range").forEach(el => el.classList.remove("in-range"));
+    if (!rangeEnd) return;
+    const r1 = Math.min(selected.r, rangeEnd.r), r2 = Math.max(selected.r, rangeEnd.r);
+    const c1 = Math.min(selected.c, rangeEnd.c), c2 = Math.max(selected.c, rangeEnd.c);
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      const td = document.querySelector(`#sheet td[data-r="${r}"][data-c="${c}"]`);
+      if (td && !(r === selected.r && c === selected.c)) td.classList.add("in-range");
+    }
+  }
+
+  function updateFormulaBar() {
+    document.getElementById("cell-ref").textContent = cellName(selected.r, selected.c);
+    if (!editing) {
+      const cell = currentData()[selected.r][selected.c];
+      document.getElementById("formula-input").value = cell.formula || cell.value || "";
+    }
+  }
+
+  function updateStatusBar() {
+    document.getElementById("stat-pos").textContent = cellName(selected.r, selected.c);
+    let r1 = selected.r, r2 = selected.r, c1 = selected.c, c2 = selected.c;
+    if (rangeEnd) {
+      r1 = Math.min(selected.r, rangeEnd.r); r2 = Math.max(selected.r, rangeEnd.r);
+      c1 = Math.min(selected.c, rangeEnd.c); c2 = Math.max(selected.c, rangeEnd.c);
+    }
+    const nums = [];
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+      const n = getNumeric(r, c); if (n !== null) nums.push(n);
+    }
+    if (nums.length > 1) {
+      const sum = nums.reduce((a, b) => a + b, 0);
+      document.getElementById("stat-sum").textContent = "Sum: " + (Math.round(sum * 1000) / 1000);
+      document.getElementById("stat-avg").textContent = "Avg: " + (Math.round((sum / nums.length) * 1000) / 1000);
+      document.getElementById("stat-count").textContent = "Count: " + nums.length;
+    } else {
+      document.getElementById("stat-sum").textContent = "";
+      document.getElementById("stat-avg").textContent = "";
+      document.getElementById("stat-count").textContent = "";
+    }
+  }
+
+  function updateFmtButtons() {
+    const st = currentData()[selected.r][selected.c].style || {};
+    document.getElementById("btn-bold").classList.toggle("active", !!st.bold);
+    document.getElementById("btn-italic").classList.toggle("active", !!st.italic);
+    document.getElementById("btn-underline").classList.toggle("active", !!st.underline);
+    document.getElementById("num-fmt").value = currentData()[selected.r][selected.c].numFmt || "";
+  }
+
+  function selectCell(r, c) {
+    if (editing) commitEdit();
+    selected = { r, c }; rangeEnd = null;
+    document.querySelectorAll("#sheet td.selected").forEach(el => el.classList.remove("selected"));
+    const td = document.querySelector(`#sheet td[data-r="${r}"][data-c="${c}"]`);
+    if (td) td.classList.add("selected");
+    highlightRange(); updateFormulaBar(); updateStatusBar(); updateFmtButtons();
+  }
+
+  function startEdit(r, c) {
+    if (editing) commitEdit();
+    selected = { r, c }; rangeEnd = null; editing = true;
+    const td = document.querySelector(`#sheet td[data-r="${r}"][data-c="${c}"]`);
+    if (!td) return;
+    td.classList.add("editing");
+    const cell = currentData()[r][c];
+    const val = cell.formula || cell.value || "";
+    td.innerHTML = `<input type="text" value="${String(val).replace(/"/g, '&quot;')}" />`;
+    const inp = td.querySelector("input");
+    inp.focus(); inp.select();
+    inp.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); commitEdit(); selectCell(Math.min(r + 1, ROWS - 1), c); }
+      else if (e.key === "Escape") { e.preventDefault(); cancelEdit(); }
+      else if (e.key === "Tab") { e.preventDefault(); commitEdit(); selectCell(r, e.shiftKey ? Math.max(0, c - 1) : Math.min(c + 1, COLS - 1)); }
+    });
+    inp.addEventListener("blur", () => { if (editing) commitEdit(); });
+  }
+
+  function commitEdit() {
+    if (!editing) return;
+    const { r, c } = selected;
+    const td = document.querySelector(`#sheet td[data-r="${r}"][data-c="${c}"]`);
+    if (!td) return;
+    const inp = td.querySelector("input");
+    pushUndo(); setCell(r, c, inp ? inp.value : "");
+    editing = false; td.classList.remove("editing");
+    refreshAll(); markDirty();
+  }
+  function cancelEdit() { editing = false; refreshAll(); }
+
+  function setCell(r, c, raw) {
+    raw = (raw ?? "").toString().trim();
+    const cell = currentData()[r][c];
+    if (raw.startsWith("=")) { cell.formula = raw; cell.value = ""; }
+    else { cell.formula = null; cell.value = raw; }
+  }
+
+  document.getElementById("formula-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault(); pushUndo(); setCell(selected.r, selected.c, e.target.value);
+      refreshAll(); markDirty(); selectCell(Math.min(selected.r + 1, ROWS - 1), selected.c);
+    } else if (e.key === "Escape") { updateFormulaBar(); e.target.blur(); }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === "z") { e.preventDefault(); undo(); return; }
+      if (e.key === "y") { e.preventDefault(); redo(); return; }
+      if (e.key === "s") { e.preventDefault(); saveNow(); return; }
+      if (e.key === "c") { e.preventDefault(); copySelection(); return; }
+      if (e.key === "x") { e.preventDefault(); cutSelection(); return; }
+      if (e.key === "v") { e.preventDefault(); pasteSelection(); return; }
+      if (e.key === "b") { e.preventDefault(); applyFmt("bold"); return; }
+      if (e.key === "i") { e.preventDefault(); applyFmt("italic"); return; }
+      if (e.key === "u") { e.preventDefault(); applyFmt("underline"); return; }
+      if (e.key === "f") { e.preventDefault(); openFind(); return; }
+      if (e.key === "n") { e.preventDefault(); newSheetDoc(); return; }
+    }
+    if (editing) return;
+    if (document.activeElement === document.getElementById("formula-input")) return;
+    if (document.activeElement === document.getElementById("doc-title")) return;
+    if (document.getElementById("find-modal").classList.contains("show")) return;
+    const { r, c } = selected;
+    if (e.key === "ArrowUp") { e.preventDefault(); selectCell(Math.max(0, r - 1), c); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); selectCell(Math.min(ROWS - 1, r + 1), c); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); selectCell(r, Math.max(0, c - 1)); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); selectCell(r, Math.min(COLS - 1, c + 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); startEdit(r, c); }
+    else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); clearSelected(); }
+    else if (e.key === "Tab") { e.preventDefault(); selectCell(r, e.shiftKey ? Math.max(0, c - 1) : Math.min(c + 1, COLS - 1)); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      startEdit(r, c);
+      setTimeout(() => { const inp = document.querySelector("#sheet td.editing input"); if (inp) { inp.value = e.key; inp.setSelectionRange(1, 1); } }, 0);
+    }
+  });
+
+  function forEachSelected(fn) {
+    let r1 = selected.r, r2 = selected.r, c1 = selected.c, c2 = selected.c;
+    if (rangeEnd) {
+      r1 = Math.min(selected.r, rangeEnd.r); r2 = Math.max(selected.r, rangeEnd.r);
+      c1 = Math.min(selected.c, rangeEnd.c); c2 = Math.max(selected.c, rangeEnd.c);
+    }
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) fn(currentData()[r][c], r, c);
+  }
+  function applyFmt(prop) {
+    pushUndo(); forEachSelected(cell => { if (!cell.style) cell.style = {}; cell.style[prop] = !cell.style[prop]; });
+    refreshAll(); markDirty();
+  }
+  function applyAlign(align) {
+    pushUndo(); forEachSelected(cell => { if (!cell.style) cell.style = {}; cell.style.align = align; });
+    refreshAll(); markDirty();
+  }
+  function applyColor(type, value) {
+    pushUndo(); forEachSelected(cell => { if (!cell.style) cell.style = {}; cell.style[type] = value; });
+    refreshAll(); markDirty();
+  }
+  function applyFontSize(size) {
+    pushUndo(); forEachSelected(cell => { if (!cell.style) cell.style = {}; cell.style.fontSize = size; });
+    refreshAll(); markDirty();
+  }
+  function applyNumFmt(fmt) {
+    pushUndo(); forEachSelected(cell => { cell.numFmt = fmt || null; });
+    refreshAll(); markDirty();
+  }
+  function clearFormat() {
+    pushUndo(); forEachSelected(cell => { cell.style = {}; cell.numFmt = null; });
+    refreshAll(); markDirty();
+  }
+  function clearSelected() {
+    pushUndo(); forEachSelected(cell => { cell.value = ""; cell.formula = null; });
+    refreshAll(); markDirty();
+  }
+
+  function getSelectionRect() {
+    let r1 = selected.r, r2 = selected.r, c1 = selected.c, c2 = selected.c;
+    if (rangeEnd) {
+      r1 = Math.min(selected.r, rangeEnd.r); r2 = Math.max(selected.r, rangeEnd.r);
+      c1 = Math.min(selected.c, rangeEnd.c); c2 = Math.max(selected.c, rangeEnd.c);
+    }
+    return { r1, r2, c1, c2 };
+  }
+  function copySelection() {
+    const { r1, r2, c1, c2 } = getSelectionRect();
+    clipboard = [];
+    for (let r = r1; r <= r2; r++) {
+      const row = [];
+      for (let c = c1; c <= c2; c++) row.push(JSON.parse(JSON.stringify(currentData()[r][c])));
+      clipboard.push(row);
+    }
+    document.getElementById("save-indicator").textContent = "Copied";
+    setTimeout(() => markDirty(true), 1000); hideCtx();
+  }
+  function cutSelection() { copySelection(); clearSelected(); }
+  function pasteSelection() {
+    if (!clipboard) return;
+    pushUndo();
+    const startR = selected.r, startC = selected.c;
+    for (let i = 0; i < clipboard.length; i++)
+      for (let j = 0; j < clipboard[i].length; j++) {
+        const r = startR + i, c = startC + j;
+        if (r < ROWS && c < COLS) currentData()[r][c] = JSON.parse(JSON.stringify(clipboard[i][j]));
+      }
+    refreshAll(); markDirty(); hideCtx();
+  }
+
+  function renderSheetTabs() {
+    const container = document.getElementById("sheet-tabs"); container.innerHTML = "";
+    sheets.forEach((s, i) => {
+      const tab = document.createElement("div");
+      tab.className = "sheet-tab" + (i === activeSheet ? " active" : "");
+      tab.innerHTML = s.name + (sheets.length > 1 ? `<span class="close" data-i="${i}">×</span>` : "");
+      tab.onclick = e => {
+        if (e.target.classList.contains("close")) { e.stopPropagation(); deleteSheet(+e.target.dataset.i); }
+        else switchSheet(i);
+      };
+      container.appendChild(tab);
+    });
+  }
+  function switchSheet(i) {
+    if (editing) commitEdit();
+    activeSheet = i; rangeEnd = null;
+    buildGrid(); selectCell(0, 0); renderSheetTabs(); markDirty(true);
+  }
+  function addSheet() { sheets.push(createSheet()); switchSheet(sheets.length - 1); saveToStorage(); }
+  function deleteSheet(i) {
+    if (sheets.length <= 1) return;
+    if (!confirm(`Delete "${sheets[i].name}"?`)) return;
+    sheets.splice(i, 1);
+    if (activeSheet >= sheets.length) activeSheet = sheets.length - 1;
+    else if (activeSheet > i) activeSheet--;
+    switchSheet(activeSheet); saveToStorage();
+  }
+
+  function insertRow() {
+    pushUndo(); const r = selected.r; const data = currentData();
+    data.splice(r, 0, Array.from({ length: COLS }, () => emptyCell())); data.pop();
+    refreshAll(); markDirty();
+  }
+  function insertCol() {
+    pushUndo(); const c = selected.c;
+    currentData().forEach(row => { row.splice(c, 0, emptyCell()); row.pop(); });
+    refreshAll(); markDirty();
+  }
+
+  function openFind() { document.getElementById("find-modal").classList.add("show"); document.getElementById("find-input").focus(); }
+  function closeFind() { document.getElementById("find-modal").classList.remove("show"); }
+  function findNext() {
+    const q = document.getElementById("find-input").value.toLowerCase(); if (!q) return;
+    const data = currentData(); let { r, c } = findPos; c++;
+    for (let pass = 0; pass < 2; pass++) {
+      for (; r < ROWS; r++) {
+        for (; c < COLS; c++) {
+          const cell = data[r][c];
+          const txt = String(cell.formula || cell.value || "").toLowerCase();
+          if (txt.includes(q)) { findPos = { r, c }; selectCell(r, c); return; }
+        }
+        c = 0;
+      }
+      r = 0; c = 0;
+    }
+    alert("No more matches");
+  }
+  function replaceAll() {
+    const q = document.getElementById("find-input").value;
+    const rep = document.getElementById("replace-input").value; if (!q) return;
+    pushUndo(); let count = 0; const data = currentData();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const cell = data[r][c];
+      if (cell.formula && cell.formula.includes(q)) { cell.formula = cell.formula.split(q).join(rep); count++; }
+      else if (cell.value && String(cell.value).includes(q)) { cell.value = String(cell.value).split(q).join(rep); count++; }
+    }
+    refreshAll(); markDirty(); alert(`Replaced ${count} occurrence(s)`);
+  }
+
+  function createChart() {
+    const { r1, r2, c1, c2 } = getSelectionRect();
+    const labels = [], values = [];
+    if (c2 > c1) {
+      for (let r = r1; r <= r2; r++) { labels.push(String(getRawValue(r, c1) || "")); values.push(getNumeric(r, c1 + 1) || 0); }
+    } else {
+      for (let r = r1; r <= r2; r++) { labels.push(cellName(r, c1)); values.push(getNumeric(r, c1) || 0); }
+    }
+    if (!values.length) { alert("Select numeric data first"); return; }
+    const canvas = document.getElementById("chart-canvas");
+    const ctx = canvas.getContext("2d"); const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const max = Math.max(...values, 1);
+    const barW = Math.max(8, (W - 40) / values.length - 4);
+    const colors = ["#1a73e8", "#0f9d58", "#f4b400", "#db4437", "#ab47bc", "#00acc1"];
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--border") || "#ccc";
+    ctx.beginPath(); ctx.moveTo(30, 10); ctx.lineTo(30, H - 25); ctx.lineTo(W - 10, H - 25); ctx.stroke();
+    values.forEach((v, i) => {
+      const h = (v / max) * (H - 45); const x = 35 + i * (barW + 4); const y = H - 25 - h;
+      ctx.fillStyle = colors[i % colors.length]; ctx.fillRect(x, y, barW, h);
+      ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--muted") || "#666";
+      ctx.font = "10px Roboto"; ctx.textAlign = "center";
+      ctx.fillText((labels[i] || "").slice(0, 6), x + barW / 2, H - 10);
+    });
+    document.getElementById("chart-title").textContent = "Chart – " + labels.length + " points";
+    document.getElementById("chart-panel").classList.add("show"); hideCtx();
+  }
+  function closeChart() { document.getElementById("chart-panel").classList.remove("show"); }
+
+  function exportCSV() {
+    let csv = ""; const data = currentData();
+    for (let r = 0; r < ROWS; r++) {
+      const row = []; let empty = true;
+      for (let c = 0; c < COLS; c++) {
+        const cell = data[r][c];
+        let v = cell.formula ? evaluate(cell.formula, r, c) : cell.value;
+        v = String(v ?? ""); if (v) empty = false;
+        if (/[",\n]/.test(v)) v = `"${v.replace(/"/g, '""')}"`;
+        row.push(v);
+      }
+      if (!empty || r < 30) csv += row.join(",") + "\n";
+    }
+    downloadBlob(csv, (document.getElementById("doc-title").value || "sheet") + ".csv", "text/csv");
+  }
+  function exportJSON() {
+    const payload = { title: document.getElementById("doc-title").value, sheets };
+    downloadBlob(JSON.stringify(payload, null, 2), (document.getElementById("doc-title").value || "sheet") + ".json", "application/json");
+  }
+  function downloadBlob(content, name, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([content], { type })); a.download = name; a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  function importFile() { document.getElementById("file-input").click(); }
+  function handleImport(e) {
+    const file = e.target.files[0];
+    if (file) loadFileObject(file);
+    e.target.value = "";
+  }
+  function parseCSVLine(line) {
+    const result = []; let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (inQ) {
+        if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false; else cur += ch;
+      } else {
+        if (ch === '"') inQ = true;
+        else if (ch === ",") { result.push(cur); cur = ""; } else cur += ch;
+      }
+    }
+    result.push(cur); return result;
+  }
+  function printSheet() { window.print(); }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const next = html.getAttribute("data-theme") === "dark" ? "" : "dark";
+    html.setAttribute("data-theme", next); localStorage.setItem("sheetapp-theme", next);
+  }
+  function toggleGridlines() {
+    showGridlines = !showGridlines;
+    document.querySelectorAll(".sheet th, .sheet td").forEach(el => {
+      el.style.borderColor = showGridlines ? "var(--border)" : "transparent";
+    });
+  }
+  function zoomIn() { zoom = Math.min(1.6, zoom + 0.1); buildGrid(); selectCell(selected.r, selected.c); }
+  function zoomOut() { zoom = Math.max(0.5, zoom - 0.1); buildGrid(); selectCell(selected.r, selected.c); }
+  function zoomReset() { zoom = 1; buildGrid(); selectCell(selected.r, selected.c); }
+
+  function markDirty(saved) {
+    const el = document.getElementById("save-indicator");
+    if (saved) el.textContent = "All changes saved";
+    else { el.textContent = "Saving…"; saveToStorage(); setTimeout(() => { el.textContent = "All changes saved"; }, 350); }
+  }
+  function saveToStorage() {
+    try {
+      localStorage.setItem("sheetapp-full-v2", JSON.stringify({
+        title: document.getElementById("doc-title").value, sheets, activeSheet
+      }));
+    } catch (e) { console.warn(e); }
+  }
+  function loadFromStorage() {
+    try {
+      const raw = localStorage.getItem("sheetapp-full-v2"); if (!raw) return false;
+      const payload = JSON.parse(raw);
+      if (payload.title) document.getElementById("doc-title").value = payload.title;
+      if (payload.sheets?.length) { sheets = payload.sheets; activeSheet = payload.activeSheet || 0; return true; }
+    } catch (e) { console.warn(e); }
+    return false;
+  }
+  function saveNow() {
+    saveToStorage(); document.getElementById("save-indicator").textContent = "Saved ✓";
+    setTimeout(() => markDirty(true), 1000);
+  }
+  function newSheetDoc() {
+    if (!confirm("Create a new spreadsheet?")) return;
+    sheets = [createSheet("Sheet1")]; activeSheet = 0;
+    document.getElementById("doc-title").value = "Untitled spreadsheet";
+    buildGrid(); selectCell(0, 0); renderSheetTabs(); saveToStorage();
+  }
+  function clearAllData() {
+    if (!confirm("Clear all cells in the current sheet?")) return;
+    pushUndo();
+    sheets[activeSheet].data = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => emptyCell()));
+    refreshAll(); markDirty();
+  }
+
+  function toggleMenu(id) {
+    document.querySelectorAll(".menu-wrap").forEach(m => { if (m.id !== id) m.classList.remove("open"); });
+    document.getElementById(id).classList.toggle("open");
+  }
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".menu-wrap")) document.querySelectorAll(".menu-wrap").forEach(m => m.classList.remove("open"));
+  });
+  function showHelp() { document.getElementById("help-modal").classList.add("show"); }
+  function closeHelp() { document.getElementById("help-modal").classList.remove("show"); }
+  document.getElementById("grid-container").addEventListener("contextmenu", e => {
+    e.preventDefault();
+    const menu = document.getElementById("ctx-menu");
+    menu.style.display = "block"; menu.style.left = e.pageX + "px"; menu.style.top = e.pageY + "px";
+  });
+  function hideCtx() { document.getElementById("ctx-menu").style.display = "none"; }
+  document.addEventListener("click", hideCtx);
+  document.getElementById("doc-title").addEventListener("change", () => markDirty());
+
+  // ============================================================
+  // OPEN WITH / FILE HANDLING / DRAG-DROP
+  // ============================================================
+  function openFilePicker() {
+    // Prefer File System Access API when available (better for "Open with")
+    if (window.showOpenFilePicker) {
+      showOpenFilePicker({
+        multiple: false,
+        types: [{
+          description: "Spreadsheet files",
+          accept: {
+            "text/csv": [".csv"],
+            "application/json": [".json"],
+            "text/plain": [".txt", ".tsv"]
+          }
+        }]
+      }).then(async (handles) => {
+        if (!handles || !handles.length) return;
+        const file = await handles[0].getFile();
+        loadFileObject(file);
+      }).catch(() => { /* user cancelled */ });
+    } else {
+      document.getElementById("file-input").click();
+    }
+  }
+
+  function loadFileObject(file) {
+    if (!file) return;
+    const name = (file.name || "").toLowerCase();
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        if (name.endsWith(".json")) {
+          const payload = JSON.parse(reader.result);
+          if (payload.sheets) {
+            sheets = payload.sheets;
+            if (payload.title) document.getElementById("doc-title").value = payload.title;
+            else document.getElementById("doc-title").value = file.name.replace(/\.json$/i, "");
+            activeSheet = 0;
+            buildGrid(); selectCell(0, 0); renderSheetTabs(); saveToStorage();
+            document.getElementById("save-indicator").textContent = "Opened " + file.name;
+          } else if (Array.isArray(payload)) {
+            // plain 2D array
+            pushUndo();
+            const data = currentData();
+            payload.forEach((row, r) => {
+              if (r >= ROWS) return;
+              (Array.isArray(row) ? row : [row]).forEach((val, c) => {
+                if (c < COLS) setCell(r, c, String(val ?? ""));
+              });
+            });
+            document.getElementById("doc-title").value = file.name.replace(/\.json$/i, "");
+            refreshAll(); markDirty();
+          } else {
+            alert("Unrecognized JSON format");
+          }
+        } else {
+          // CSV / TSV / TXT
+          const text = reader.result;
+          const delim = name.endsWith(".tsv") ? "\t" : detectDelimiter(text);
+          const lines = text.split(/\r?\n/);
+          pushUndo();
+          lines.forEach((line, r) => {
+            if (r >= ROWS || !line) return;
+            const cols = delim === "," ? parseCSVLine(line) : line.split(delim);
+            cols.forEach((val, c) => { if (c < COLS) setCell(r, c, val); });
+          });
+          document.getElementById("doc-title").value = file.name.replace(/\.(csv|tsv|txt)$/i, "");
+          refreshAll(); markDirty();
+          document.getElementById("save-indicator").textContent = "Opened " + file.name;
+        }
+      } catch (err) {
+        alert("Could not open file: " + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function detectDelimiter(text) {
+    const first = (text.split(/\r?\n/)[0] || "");
+    const commas = (first.match(/,/g) || []).length;
+    const tabs = (first.match(/\t/g) || []).length;
+    const semis = (first.match(/;/g) || []).length;
+    if (tabs > commas && tabs > semis) return "\t";
+    if (semis > commas) return ";";
+    return ",";
+  }
+
+  // Drag and drop anywhere on the window
+  let dragCounter = 0;
+  window.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    dragCounter++;
+    document.getElementById("drop-overlay").classList.add("show");
+  });
+  window.addEventListener("dragleave", (e) => {
+    e.preventDefault();
+    dragCounter--;
+    if (dragCounter <= 0) {
+      dragCounter = 0;
+      document.getElementById("drop-overlay").classList.remove("show");
+    }
+  });
+  window.addEventListener("dragover", (e) => { e.preventDefault(); });
+  window.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dragCounter = 0;
+    document.getElementById("drop-overlay").classList.remove("show");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) loadFileObject(file);
+  });
+
+  // File Handling API – used when OS / browser opens a file with this app
+  if ("launchQueue" in window) {
+    window.launchQueue.setConsumer(async (launchParams) => {
+      if (!launchParams.files || !launchParams.files.length) return;
+      for (const handle of launchParams.files) {
+        const file = await handle.getFile();
+        loadFileObject(file);
+        break; // open first file
+      }
+    });
+  }
+
+  // Ctrl+O
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "o") {
+      e.preventDefault();
+      openFilePicker();
+    }
+  });
+
+  // Register service worker (needed for installable PWA + file handlers)
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  // ============================================================
+  // PWA INSTALL PROMPT
+  // ============================================================
+  let deferredInstallPrompt = null;
+
+  function isStandalone() {
+    return window.matchMedia("(display-mode: standalone)").matches
+      || window.navigator.standalone === true
+      || document.referrer.includes("android-app://");
+  }
+
+  function showInstallUI() {
+    if (isStandalone()) return;
+    if (localStorage.getItem("sheetapp-install-dismissed") === "1") {
+      // Still show the menu button if prompt is available
+      if (deferredInstallPrompt) {
+        document.getElementById("btn-install-menu").style.display = "inline-block";
+      }
+      return;
+    }
+    document.getElementById("install-banner").classList.add("show");
+    document.getElementById("btn-install-menu").style.display = "inline-block";
+  }
+
+  function hideInstallUI() {
+    document.getElementById("install-banner").classList.remove("show");
+    // Keep menu button if still installable
+    if (!deferredInstallPrompt) {
+      document.getElementById("btn-install-menu").style.display = "none";
+    }
+  }
+
+  function dismissInstall() {
+    localStorage.setItem("sheetapp-install-dismissed", "1");
+    document.getElementById("install-banner").classList.remove("show");
+    // Menu button remains if prompt is still available
+  }
+
+  async function triggerInstall() {
+    if (!deferredInstallPrompt) {
+      // Fallback guidance when browser has no deferred prompt
+      alert(
+        "Install SheetApp\n\n" +
+        "Chrome / Edge:\n" +
+        "1. Serve this folder over http (e.g. python3 -m http.server 8080)\n" +
+        "2. Open http://localhost:8080/spreadsheet-app.html\n" +
+        "3. Click the install icon in the address bar, or use the menu → Install SheetApp\n\n" +
+        "Safari (Mac): File → Add to Dock\n" +
+        "Safari (iOS): Share → Add to Home Screen"
+      );
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      document.getElementById("save-indicator").textContent = "Installing…";
+    }
+    deferredInstallPrompt = null;
+    hideInstallUI();
+    document.getElementById("btn-install-menu").style.display = "none";
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault(); // take over the prompt
+    deferredInstallPrompt = e;
+    showInstallUI();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    hideInstallUI();
+    document.getElementById("btn-install-menu").style.display = "none";
+    localStorage.removeItem("sheetapp-install-dismissed");
+    document.getElementById("save-indicator").textContent = "App installed ✓";
+    setTimeout(() => markDirty(true), 2000);
+  });
+
+  // If already installed / running standalone, never show banner
+  if (isStandalone()) {
+    document.getElementById("btn-install-menu").style.display = "none";
+  }
+
+  // ============================================================
+  // INIT
+  // ============================================================
+  const savedTheme = localStorage.getItem("sheetapp-theme");
+  if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+
+  if (!loadFromStorage()) {
+    sheets = [createSheet("Sheet1")];
+    const d = sheets[0].data;
+    d[0][0] = { value: "Product", style: { bold: true, bg: "#e8f5e9" }, numFmt: null };
+    d[0][1] = { value: "Qty", style: { bold: true, bg: "#e8f5e9" } };
+    d[0][2] = { value: "Unit Price", style: { bold: true, bg: "#e8f5e9" } };
+    d[0][3] = { value: "Total", style: { bold: true, bg: "#e8f5e9" } };
+    d[1][0] = { value: "Apples" }; d[1][1] = { value: "12" }; d[1][2] = { value: "1.5", numFmt: "currency" };
+    d[1][3] = { value: "", formula: "=B2*C2", numFmt: "currency" };
+    d[2][0] = { value: "Bananas" }; d[2][1] = { value: "8" }; d[2][2] = { value: "0.75", numFmt: "currency" };
+    d[2][3] = { value: "", formula: "=B3*C3", numFmt: "currency" };
+    d[3][0] = { value: "Oranges" }; d[3][1] = { value: "15" }; d[3][2] = { value: "2.2", numFmt: "currency" };
+    d[3][3] = { value: "", formula: "=B4*C4", numFmt: "currency" };
+    d[4][0] = { value: "Milk" }; d[4][1] = { value: "4" }; d[4][2] = { value: "3.4", numFmt: "currency" };
+    d[4][3] = { value: "", formula: "=B5*C5", numFmt: "currency" };
+    d[6][0] = { value: "Grand Total", style: { bold: true } };
+    d[6][3] = { value: "", formula: "=SUM(D2:D5)", style: { bold: true, bg: "#fff9c4" }, numFmt: "currency" };
+    d[8][0] = { value: "Average unit price", style: { italic: true } };
+    d[8][1] = { value: "", formula: "=AVERAGE(C2:C5)", numFmt: "currency" };
+    d[10][0] = { value: "Tip rate", style: { italic: true } };
+    d[10][1] = { value: "0.15", numFmt: "percent" };
+  }
+
+  buildGrid(); selectCell(0, 0); renderSheetTabs();
+  </script>
+</body>
+</html>
